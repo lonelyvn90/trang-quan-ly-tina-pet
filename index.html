@@ -189,8 +189,15 @@ img.av{display:block}
 #p3 .card.acc.closed > .acc-body{max-height:0;opacity:0;margin-top:0}
 #p3 .card.acc{padding-top:12px;padding-bottom:12px}
 .accAll{display:flex;justify-content:flex-end;gap:6px;margin:-4px 0 8px}
-#syncBadge{font-size:11px;margin-top:3px;color:var(--brown);opacity:.8;cursor:pointer;min-height:14px}
-#syncBadge.err{color:var(--red);opacity:1;font-weight:700}
+#syncBadge{font-size:11px;margin-top:3px;color:var(--brown);cursor:pointer;min-height:14px}
+#syncBadge:not(:empty){display:inline-block;padding:3px 10px;border-radius:999px;font-weight:800;line-height:1.35;color:#fff;box-shadow:0 2px 0 rgba(74,42,28,.22);transition:background .25s}
+#syncBadge.s-check{background:#2F7BE0}
+#syncBadge.s-down{background:#7B4FD0}
+#syncBadge.s-up{background:#E5761C}
+#syncBadge.s-wait{background:#A8742A}
+#syncBadge.s-ok{background:#2E9E6A}
+#syncBadge.s-off{background:#857872}
+#syncBadge.err{background:var(--red)}
 .syncStat{font-size:12.5px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--yellow-soft)}
 .syncStat.ok{background:#E7F6EE;color:#1f7a50}
 .syncStat.err{background:#FCEAE8;color:var(--red)}
@@ -2618,12 +2625,18 @@ function syncRender(){
   const t = sync.lastSync ? new Date(sync.lastSync).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
   let text, cls = '';
   if (!syncOn()) text = 'Chưa kết nối';
-  else if (syncErr) { text = '⚠️ ' + syncErr; cls = 'err'; }
-  else if (syncState) text = '⟳ ' + syncState;
-  else if (sync.dirty) text = '☁️ Có thay đổi chờ đồng bộ…';
+  else if (syncErr) { const off = /offline/i.test(syncErr); text = (off ? '📴 ' : '⚠️ ') + syncErr; cls = off ? 'off' : 'err'; }
+  else if (syncState) {
+    text = '⟳ ' + syncState;
+    cls = /^Đang (tải|gửi)/.test(syncState) && /ảnh|Drive/.test(syncState)
+      ? (/^Đang gửi/.test(syncState) ? 'up' : 'down')
+      : /^Đang gửi/.test(syncState) ? 'up' : 'check';
+  }
+  else if (sync.dirty) { text = '☁️ Có thay đổi chờ đồng bộ…'; cls = 'wait'; }
   else { text = '☁️ Đã đồng bộ' + (t ? ' · ' + t : ''); cls = 'ok'; }
-  b.textContent = syncOn() ? text : ''; b.className = cls === 'err' ? 'err' : '';
-  st.textContent = text; st.className = 'syncStat ' + cls;
+  if (syncOn() && !syncErr && !syncState && !navigator.onLine) cls = 'off';
+  b.textContent = syncOn() ? text : ''; b.className = !syncOn() ? '' : cls === 'err' ? 'err' : 's-' + cls;
+  st.textContent = text; st.className = 'syncStat ' + (cls === 'ok' || cls === 'err' ? cls : '');
   document.getElementById('syncConnectBtn').textContent = syncOn() ? 'Lưu thay đổi' : 'Kết nối';
 }
 function syncFillForm(){
@@ -2666,7 +2679,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') syncNow(false);
   else if (sync.dirty && !photoBusy) { clearTimeout(syncTimer); syncNow(false); }   // sắp tắt app → gửi ngay
 });
-window.addEventListener('online', () => { if (syncOn() && sync.auto) syncNow(false); });
+window.addEventListener('online', () => { if (/offline/i.test(syncErr)) syncSetState(syncState, ''); if (syncOn() && sync.auto) syncNow(false); });
+window.addEventListener('offline', () => { if (syncOn()) syncSetState('', 'Đang offline – sẽ đồng bộ khi có mạng'); });
 
 /* ---------- THÔNG BÁO (Web Push qua Apps Script) ---------- */
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
